@@ -1,0 +1,124 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{geometry}
+\usepackage{hyperref}
+\geometry{margin=1in}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{remark}{Remark}
+
+\title{Certified Repair Redundancy Budget}
+\author{Vladimir Kulanov}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We formalize a small budget argument for repair and residual damage. If their accounted sum does not exceed total damage, and total damage does not exceed correction capacity, then the sum and each component lie within capacity. The result is stated over natural numbers and proved in Lean~4 using its arithmetic automation. The paper distinguishes this arithmetic guarantee from any claim that a particular repair procedure is correct or that the accounting captures all physical damage.
+\end{abstract}
+
+\section{Introduction \& Motivation}
+
+A system with finite correction capacity may spend part of that capacity on repaired damage while leaving some damage residual. A useful certificate records that these quantities fit within the available capacity. Such a certificate should follow from explicit accounting assumptions, rather than from an informal assertion that repair was ``within budget.''
+
+The formalization below isolates this elementary inference. Its purpose is not to model a repair algorithm, but to make the numerical obligation precise and mechanically checkable in Lean~4 \cite{lean4}.
+
+\section{Mathematical Model \& Definitions}
+
+Let $d,r,s,c\in\mathbb{N}$ denote total damage, accounted-for repair, residual damage, and correction capacity, respectively. All four quantities use the same unit. Define the certificate predicate by
+\[
+\operatorname{Certificate}(r,s,c)
+\;\Longleftrightarrow\;
+(r+s\leq c)\ \land\ (r\leq c)\ \land\ (s\leq c).
+\]
+The assumptions are an accounting bound and a capacity bound:
+\[
+r+s\leq d
+\qquad\text{and}\qquad
+d\leq c.
+\]
+The accounting bound permits $r+s<d$; it does not assert that repair and residual damage exhaust all damage.
+
+Because $r,s\in\mathbb{N}$, both are nonnegative. Consequently, $r\leq r+s$ and $s\leq r+s$. Thus the first certificate conjunct implies the other two. They are retained in the certificate to expose each component bound directly to its consumers.
+
+\section{Main Theorem \& Proof Sketch}
+
+\begin{theorem}[Certified repair redundancy budget]
+For all $d,r,s,c\in\mathbb{N}$, if $r+s\leq d$ and $d\leq c$, then
+\[
+\operatorname{Certificate}(r,s,c).
+\]
+\end{theorem}
+
+\begin{proof}
+By transitivity, $r+s\leq d\leq c$, so $r+s\leq c$. Since $s\geq0$, we have $r\leq r+s\leq c$. Similarly, $r\geq0$ gives $s\leq r+s\leq c$. These are precisely the three conjuncts of the certificate.
+\end{proof}
+
+The Lean proof unfolds the certificate and passes these natural-number linear arithmetic obligations to \texttt{omega}. This is consistent with the established decidability of Presburger arithmetic \cite{presburger}; no multiplication of variables or domain-specific repair reasoning is required.
+
+\section{Formalization Architecture in Lean 4}
+
+The complete contents of \texttt{Proof.lean} are:
+\begin{verbatim}
+import Lean
+
+namespace RepairBudget
+
+/-- A certificate that accounted-for repair and residual damage
+    fit within the correction budget. -/
+def Certificate (repaired residual capacity : Nat) : Prop :=
+  repaired + residual ≤ capacity ∧
+  repaired ≤ capacity ∧
+  residual ≤ capacity
+
+/-- Damage accounting and a capacity bound imply a certificate. -/
+theorem certified_repair_redundancy_budget
+    (damage repaired residual capacity : Nat)
+    (accounting : repaired + residual ≤ damage)
+    (budget : damage ≤ capacity) :
+    Certificate repaired residual capacity := by
+  simp only [Certificate]
+  omega
+
+end RepairBudget
+\end{verbatim}
+
+The namespace keeps the declaration names local to \texttt{RepairBudget}. The predicate is a proposition, not a data structure carrying measurements or evidence of how they were obtained. In the theorem, \texttt{simp only [Certificate]} unfolds exactly that predicate; \texttt{omega} then proves the resulting conjunction of arithmetic inequalities from the two hypotheses. The source contains no auxiliary axioms or admitted proof steps.
+
+\section{Examples \& Limitations}
+
+For $r=3$, $s=2$, $d=6$, and $c=7$, the hypotheses hold because $3+2=5\leq6\leq7$. The resulting certificate states $5\leq7$, $3\leq7$, and $2\leq7$. The strict accounting inequality illustrates that exact accounting is unnecessary for this conclusion.
+
+The capacity hypothesis matters: with $r=2$, $s=1$, $d=3$, and $c=2$, accounting holds but the sum exceeds capacity. The accounting hypothesis matters as well: with $r=2$, $s=2$, $d=1$, and $c=3$, the damage bound holds but the sum exceeds capacity.
+
+\begin{remark}
+The certificate covers the quantities represented by $r$ and $s$. If some damage is omitted from both, the theorem does not establish that the entire physical damage is correctable. It also establishes neither the success of a repair operation nor the existence of an algorithm that achieves the stated repair amount. Those claims require additional specifications and proofs.
+\end{remark}
+
+\section{Verification \& Reproducibility}
+
+Place the displayed source in \texttt{Proof.lean} in a Lean~4 Lake project whose build configuration includes that module. From the project root, run
+\begin{verbatim}
+lake build
+\end{verbatim}
+A successful build checks the declaration and its proof. Alternatively, \texttt{lake env lean Proof.lean} checks the file directly within the project's Lean environment. The proof has zero \texttt{sorry} occurrences. No build result is claimed here; reproducibility requires running these commands with an installed Lean~4 toolchain and the stated project configuration.
+
+\begin{thebibliography}{9}
+
+\bibitem{lean4}
+Leonardo de Moura and Sebastian Ullrich.
+\newblock The Lean 4 theorem prover and programming language.
+\newblock In \emph{Automated Deduction---CADE 28}, Lecture Notes in Computer Science, vol.~12699, pp.~625--635. Springer, 2021.
+\newblock \url{https://doi.org/10.1007/978-3-030-79876-5_37}.
+
+\bibitem{presburger}
+Moj\.zesz Presburger.
+\newblock \"Uber die Vollst\"andigkeit eines gewissen Systems der Arithmetik ganzer Zahlen, in welchem die Addition als einzige Operation hervortritt.
+\newblock In \emph{Comptes Rendus du I Congr\`es des Math\'ematiciens des Pays Slaves}, pp.~92--101, 1929.
+
+\end{thebibliography}
+
+\end{document}
